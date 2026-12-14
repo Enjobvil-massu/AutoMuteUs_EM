@@ -18,11 +18,12 @@ const (
 )
 
 type NewInfo struct {
-	Hyperlink    string
-	MinimalURL   string
-	ApiHyperlink string
-	ConnectCode  string
-	ActiveGames  int64
+	Hyperlink      string
+	MinimalURL     string
+	ApiHyperlink   string
+	EMApiHyperlink string
+	ConnectCode    string
+	ActiveGames    int64
 }
 
 // /new → /start にリネーム済み
@@ -34,20 +35,27 @@ var New = discordgo.ApplicationCommand{
 func NewResponse(status NewStatus, info NewInfo, sett *settings.GuildSettings) *discordgo.InteractionResponse {
 	var content string
 
-	// /start の接続情報は実行者だけに表示します。
+	// /start は成功時に起動リンクと接続情報をチャンネルに公開します。
 	flags := discordgo.MessageFlagsEphemeral
 
 	switch status {
 	case NewSuccess:
+		flags = 0
 		host := strings.TrimSpace(info.MinimalURL)
 		host = strings.TrimSuffix(host, ":443")
 
 		launchText := "現在利用できません。下のホストとコードを手動入力してください。"
-		if isHTTPURL(info.ApiHyperlink) {
-			launchText = fmt.Sprintf(
-				"[AmongUsCaptureを起動・接続する](%s)\n※起動しない場合は、下の情報を手動入力してください。",
-				strings.TrimSpace(info.ApiHyperlink),
-			)
+		api := strings.TrimSpace(info.ApiHyperlink)
+		dualLaunch := false
+		if isHTTPURL(api) {
+			launchText = fmt.Sprintf("[公式オートミュートキャプチャーを起動・接続する](%s)", api)
+			dualLaunch = strings.HasPrefix(api, "https://") && info.EMApiHyperlink == api+"&client=em"
+			if dualLaunch {
+				launchText += fmt.Sprintf("\n[お～とみゅ～ときゃぷちゃ～(AutoMuteCapture_EM)を起動・接続する](%s)", info.EMApiHyperlink)
+				launchText += "\n※ホストまたは代表者1人がどちらか一方を選んでください。"
+				launchText += "\n※EM版は現在、起動確認のみです。音声制御には公式版をお使いください。"
+			}
+			launchText += "\n※起動しない場合は、下の情報を手動入力してください。"
 		}
 
 		// ホストとコードは、選択しやすい独立したコードブロックで表示します。
@@ -61,6 +69,10 @@ func NewResponse(status NewStatus, info NewInfo, sett *settings.GuildSettings) *
 			host,
 			strings.TrimSpace(info.ConnectCode),
 		)
+
+		if dualLaunch {
+			content += "\n🟡 Captureの接続を待っています。"
+		}
 
 	case NewNoVoiceChannel:
 		content = sett.LocalizeMessage(&i18n.Message{
@@ -78,7 +90,7 @@ func NewResponse(status NewStatus, info NewInfo, sett *settings.GuildSettings) *
 			"Games": fmt.Sprintf("%d/%d", info.ActiveGames, DefaultMaxActiveGames),
 		})
 
-		// ロックアウト警告だけは公開メッセージにします。
+		// ロックアウト警告も従来どおり公開メッセージにします。
 		flags = discordgo.MessageFlags(0)
 	}
 

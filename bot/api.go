@@ -18,8 +18,15 @@ import (
 //go:embed templates/link.tmpl
 var linkTemplateFileContents string
 
-func (bot *Bot) StartAPIServer(port string) {
-	r := gin.Default()
+func newAPIEngine() *gin.Engine {
+	// Launch URLs contain private session codes. Keep normal logging on other routes.
+	r := gin.New()
+	r.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipPaths: []string{captureLaunchPath}}), gin.Recovery())
+	return r
+}
+
+func (bot *Bot) StartAPIServer(port string, otherShards ...*Bot) {
+	r := newAPIEngine()
 
 	docs.SwaggerInfo.BasePath = "/"
 	docs.SwaggerInfo.Title = "AutoMuteUs"
@@ -66,7 +73,7 @@ func (bot *Bot) StartAPIServer(port string) {
 
 	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
-	r.GET("/open/link", handleGetOpenAmongUsCapture(bot))
+	registerCaptureLaunch(r, bot, otherShards...)
 
 	// TODO add endpoints for notable player information, like total games played, num wins, etc
 
@@ -112,18 +119,37 @@ func handleGetCommands() func(c *gin.Context) {
 // @Produce {string} string "text/html"
 // @Success 200 {string} string "text/html"
 // @Router /open/link [get]
-func handleGetOpenAmongUsCapture(bot *Bot) func(c *gin.Context) {
+func handleGetOpenAmongUsCapture(bot *Bot, otherShards ...*Bot) func(c *gin.Context) {
+	shards := append([]*Bot{bot}, otherShards...)
 	return func(c *gin.Context) {
-		connectCode := c.Query("connectCode")
-		if len(connectCode) != 8 {
+		c.Header("Cache-Control", "no-store")
+		c.Header("Referrer-Policy", "no-referrer")
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Header("X-Frame-Options", "DENY")
+		connectCode, em, valid := parseLaunchQuery(c.Request.URL.RawQuery)
+		if !valid {
 			c.JSON(http.StatusBadRequest, HttpError{
 				StatusCode: http.StatusBadRequest,
 				Error:      "invalid connect code",
 			})
 			return
 		}
-		hyperlink, _, _ := formCaptureURL(bot.url, connectCode)
-		t, err := template.New("template").Parse(linkTemplateFileContents)
+		hyperlink, api, manual := formCaptureURL(bot.url, connectCode)
+		page := linkTemplateFileContents
+		if em {
+			_, emURI := emLaunchLinks(manual, api, connectCode)
+			if emURI == "" {
+				c.String(http.StatusNotFound, "EM版の起動は現在利用できません。Discordの起動案内を確認してください。")
+				return
+			}
+			if !hasSingleLocalSession(shards, connectCode) {
+				c.String(http.StatusGone, "有効なセッションを確認できません。Discordの最新の起動案内を確認してください。")
+				return
+			}
+			page, hyperlink = emLinkTemplate, emURI
+		}
+		c.Header("Content-Type", "text/html; charset=utf-8")
+		t, err := template.New("template").Parse(page)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, HttpError{
 				StatusCode: http.StatusInternalServerError,

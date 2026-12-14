@@ -19,8 +19,8 @@ func TestStartSuccessResponseAndBottomMessageAreJapanese(t *testing.T) {
 	if resp == nil || resp.Data == nil {
 		t.Fatal("NewResponse returned nil")
 	}
-	if resp.Data.Flags != discordgo.MessageFlagsEphemeral {
-		t.Fatalf("/start response flags = %v, want ephemeral", resp.Data.Flags)
+	if resp.Data.Flags != 0 {
+		t.Fatalf("/start response flags = %v, want public", resp.Data.Flags)
 	}
 
 	required := []string{
@@ -28,7 +28,7 @@ func TestStartSuccessResponseAndBottomMessageAreJapanese(t *testing.T) {
 		"自動起動",
 		"ホスト",
 		"コード",
-		"AmongUsCaptureを起動・接続する",
+		"🔗 **自動起動**\n[公式オートミュートキャプチャーを起動・接続する](https://amu.enjobvil.com/open/link?code=ABC123)",
 		"接続後に固まる場合は、AmongUsCaptureを再起動して再度【登録】を押してください。",
 	}
 	for _, text := range required {
@@ -38,6 +38,8 @@ func TestStartSuccessResponseAndBottomMessageAreJapanese(t *testing.T) {
 	}
 
 	forbidden := []string{
+		"AmongUsCaptureを起動・接続する",
+		"AutoMuteCapture_EM",
 		"Host URL",
 		"Connection Code",
 		"Successfully started",
@@ -88,6 +90,9 @@ func TestStartFallbackAndErrorsAreJapanese(t *testing.T) {
 			resp := NewResponse(tt.status, tt.info, sett)
 			if resp == nil || resp.Data == nil || !strings.Contains(resp.Data.Content, tt.want) {
 				t.Fatalf("response was not Japanese: %#v", resp)
+			}
+			if private := resp.Data.Flags&discordgo.MessageFlagsEphemeral != 0; private != (tt.status == NewNoVoiceChannel) {
+				t.Fatal("unexpected /start visibility")
 			}
 		})
 	}
