@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"regexp"
 	"strings"
@@ -90,11 +91,43 @@ func TestCaptureLaunchOfficialPathIndependentOfFeatureAndWorkers(t *testing.T) {
 func inlineLaunchURLs(t *testing.T, content string) []string {
 	t.Helper()
 	links := regexp.MustCompile(`\[([^\]\n]+)\]\((https://[^)\s]+)\)`).FindAllStringSubmatch(content, -1)
-	if len(links) != 2 || links[0][1] != "本家版　バニラ・公式色のホストMOD向け" ||
-		links[1][1] != "EM版　SNR・NoS対応を開発中（現在は起動確認のみ）" {
+	if len(links) != 2 || links[0][1] != "公式オートミュートキャプチャーを起動・接続する" ||
+		links[1][1] != "お～とみゅ～ときゃぷちゃ～(AutoMuteCapture_EM)を起動・接続する" {
 		t.Fatal("expected exactly two clickable launch descriptions")
 	}
+	if !strings.Contains(content, "🔗 **自動起動**\n"+links[0][0]+"\n"+links[1][0]+"\n") {
+		t.Fatal("both links must appear directly below the heading in order")
+	}
 	return []string{links[0][2], links[1][2]}
+}
+
+func TestCaptureLaunchComposeDefault(t *testing.T) {
+	t.Setenv(emCaptureFlag, "false") // restore the original value on cleanup
+	if err := os.Unsetenv(emCaptureFlag); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("API_SERVER_URL", launchTestHost)
+	b := &Bot{url: launchTestHost}
+	r := newAPIEngine()
+	registerCaptureLaunch(r, b)
+	for _, code := range []string{"0000CAFE", "F00D1234"} {
+		b.registerEndGameChannel(code, make(chan EndGameMessage, 1))
+		reply := captureStartResponse(b.url, code, "starter", 1, &settings.GuildSettings{})
+		links := inlineLaunchURLs(t, reply.Data.Content)
+		path := "/open/link?connectCode=" + code
+		if links[0] != b.url+path || links[1] != b.url+path+"&client=em" {
+			t.Fatal("wrong session or client in a launch link")
+		}
+		for index, scheme := range []string{"aucapture://", "aucapture-em://"} {
+			rec := launchRequest(r, strings.TrimPrefix(links[index], b.url))
+			if launchTarget(t, rec) != scheme+"amu.enjobvil.com:443/"+code {
+				t.Fatal("link did not open the intended client for this session")
+			}
+		}
+		if !b.signalEndGame(code) || launchRequest(r, path+"&client=em").Code != http.StatusGone {
+			t.Fatal("old EM link remained available")
+		}
+	}
 }
 
 func TestCaptureLaunchDualStartAndSessionLifecycle(t *testing.T) {
@@ -105,7 +138,7 @@ func TestCaptureLaunchDualStartAndSessionLifecycle(t *testing.T) {
 	if resp.Data.Flags != 0 || len(resp.Data.Components) != 1 || len(resp.Data.Embeds) != 0 {
 		t.Fatal("dual launch must be public with only the control row and copyable text")
 	}
-	for _, fragment := range []string{"本家版", "EM版", "起動確認のみ", "Captureの接続を待っています", "```text\n" + launchTestHost + "\n```", "```text\n" + launchTestCode + "\n```"} {
+	for _, fragment := range []string{"公式版", "EM版", "起動確認のみ", "Captureの接続を待っています", "```text\n" + launchTestHost + "\n```", "```text\n" + launchTestCode + "\n```"} {
 		if !strings.Contains(resp.Data.Content, fragment) {
 			t.Error("missing instructions or copyable host/code")
 		}
@@ -154,9 +187,9 @@ func TestCaptureLaunchDualStartAndSessionLifecycle(t *testing.T) {
 	}
 }
 
-func TestCaptureLaunchOptInAndFallback(t *testing.T) {
+func TestCaptureLaunchOptOutAndFallback(t *testing.T) {
 	for _, tc := range []struct{ name, flag, host, api string }{
-		{"unset", "", launchTestHost, launchTestHost},
+		{"explicit empty", "", launchTestHost, launchTestHost},
 		{"off", "false", launchTestHost, launchTestHost},
 		{"invalid flag", "1", launchTestHost, launchTestHost},
 		{"manual only", "true", launchTestHost, ""},

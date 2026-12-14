@@ -28,7 +28,7 @@ func TestStartSuccessResponseAndBottomMessageAreJapanese(t *testing.T) {
 		"自動起動",
 		"ホスト",
 		"コード",
-		"AmongUsCaptureを起動・接続する",
+		"🔗 **自動起動**\n[公式オートミュートキャプチャーを起動・接続する](https://amu.enjobvil.com/open/link?code=ABC123)",
 		"接続後に固まる場合は、AmongUsCaptureを再起動して再度【登録】を押してください。",
 	}
 	for _, text := range required {
@@ -38,6 +38,8 @@ func TestStartSuccessResponseAndBottomMessageAreJapanese(t *testing.T) {
 	}
 
 	forbidden := []string{
+		"AmongUsCaptureを起動・接続する",
+		"AutoMuteCapture_EM",
 		"Host URL",
 		"Connection Code",
 		"Successfully started",

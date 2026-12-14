@@ -29,7 +29,10 @@ var (
 // Keep formCaptureURL as the sole source of the official URL. Only offer the
 // extra link for the exact HTTPS origins understood by the isolated EM client.
 func emLaunchLinks(manual, api, code string) (web, direct string) {
-	if os.Getenv(emCaptureFlag) != "true" || !emLaunchCode.MatchString(code) {
+	// Existing Compose deployments omit the flag. Offer both links only on
+	// the trusted origin below. An explicit false or invalid value opts out.
+	flag, configured := os.LookupEnv(emCaptureFlag)
+	if (configured && flag != "true") || !emLaunchCode.MatchString(code) {
 		return "", ""
 	}
 	const origin = "https://" + emCaptureHost

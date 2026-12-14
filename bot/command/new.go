@@ -35,7 +35,7 @@ var New = discordgo.ApplicationCommand{
 func NewResponse(status NewStatus, info NewInfo, sett *settings.GuildSettings) *discordgo.InteractionResponse {
 	var content string
 
-	// /start  は成功時に起動リンクと接続情報をチャンネルに公開します。
+	// /start は成功時に起動リンクと接続情報をチャンネルに公開します。
 	flags := discordgo.MessageFlagsEphemeral
 
 	switch status {
@@ -45,22 +45,17 @@ func NewResponse(status NewStatus, info NewInfo, sett *settings.GuildSettings) *
 		host = strings.TrimSuffix(host, ":443")
 
 		launchText := "現在利用できません。下のホストとコードを手動入力してください。"
-		if isHTTPURL(info.ApiHyperlink) {
-			launchText = fmt.Sprintf(
-				"[AmongUsCaptureを起動・接続する](%s)\n※起動しない場合は、下の情報を手動入力してください。",
-				strings.TrimSpace(info.ApiHyperlink),
-			)
-		}
-
-		dualLaunch := strings.HasPrefix(info.ApiHyperlink, "https://") && info.EMApiHyperlink == info.ApiHyperlink+"&client=em"
-		if dualLaunch {
-			launchText = fmt.Sprintf(
-				"ホストまたは代表者1人が、どちらか一方の説明をクリックしてください。\n"+
-					"🟢 [本家版　バニラ・公式色のホストMOD向け](%s)\n"+
-					"🔵 [EM版　SNR・NoS対応を開発中（現在は起動確認のみ）](%s)\n"+
-					"起動しない場合は、使用するCaptureに下のホストとコードを入力してください。",
-				info.ApiHyperlink, info.EMApiHyperlink,
-			)
+		api := strings.TrimSpace(info.ApiHyperlink)
+		dualLaunch := false
+		if isHTTPURL(api) {
+			launchText = fmt.Sprintf("[公式オートミュートキャプチャーを起動・接続する](%s)", api)
+			dualLaunch = strings.HasPrefix(api, "https://") && info.EMApiHyperlink == api+"&client=em"
+			if dualLaunch {
+				launchText += fmt.Sprintf("\n[お～とみゅ～ときゃぷちゃ～(AutoMuteCapture_EM)を起動・接続する](%s)", info.EMApiHyperlink)
+				launchText += "\n※ホストまたは代表者1人がどちらか一方を選んでください。"
+				launchText += "\n※EM版は現在、起動確認のみです。音声制御には公式版をお使いください。"
+			}
+			launchText += "\n※起動しない場合は、下の情報を手動入力してください。"
 		}
 
 		// ホストとコードは、選択しやすい独立したコードブロックで表示します。
