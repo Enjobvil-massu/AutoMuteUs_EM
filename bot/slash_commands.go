@@ -267,6 +267,14 @@ func (bot *Bot) handleInteractionCreate(s *discordgo.Session, i *discordgo.Inter
 		respondChan <- bot.slashCommandHandler(s, i)
 	}()
 
+	if isStartInteraction(i.Interaction) {
+		if err := deliverStartResponse(s, i.Interaction, respondChan, ticker.C); err != nil {
+			// Discord errors can include a webhook token or a connection code.
+			log.Printf("Unable to deliver /start response (%T)", err)
+		}
+		return
+	}
+
 	for {
 		select {
 		case <-ticker.C:
@@ -515,29 +523,8 @@ func (bot *Bot) slashCommandHandler(s *discordgo.Session, i *discordgo.Interacti
 				bot.registerEndGameChannel(dgs.ConnectCode, killChan)
 				bot.startGameSubscriber(i.GuildID, dgs.ConnectCode, killChan)
 
-				hyperlink, apiHyperlink, minimalURL := formCaptureURL(bot.url, dgs.ConnectCode)
-
 				bot.handleGameStartMessage(i.GuildID, i.ChannelID, voiceChannelID, i.Member.User.ID, sett, g, dgs.ConnectCode)
-
-				// ===== 修正: 返却レスポンスに /link & /stop ボタンを追加 =====
-				resp := command.NewResponse(status, command.NewInfo{
-					Hyperlink:    hyperlink,
-					ApiHyperlink: apiHyperlink,
-					MinimalURL:   minimalURL,
-					ConnectCode:  dgs.ConnectCode,
-					ActiveGames:  activeGames, // not actually needed for Success messages
-				}, sett)
-
-				if resp != nil && resp.Data != nil {
-					starterID := i.Member.User.ID
-					resp.Data.Components = append(resp.Data.Components, stopButtonComponents(starterID, dgs.ConnectCode, sett)...)
-
-					// 念のためエフェメラル化（スクショの場所に出すため）
-					if resp.Data.Flags == 0 {
-						resp.Data.Flags = 1 << 6
-					}
-				}
-				return resp
+				return captureStartResponse(bot.url, dgs.ConnectCode, i.Member.User.ID, activeGames, sett)
 
 			} else {
 				// release the lock
@@ -899,7 +886,7 @@ func (bot *Bot) slashCommandHandler(s *discordgo.Session, i *discordgo.Interacti
 			starterID := parts[1]
 			connectCode := parts[2]
 
-			// 起動者以外は拒否（エフェメラルだが念のため）
+			// 起動画面は公開。手動リンクは起動者だけに許可します。
 			if starterID != "" && i.Member != nil && i.Member.User != nil && i.Member.User.ID != starterID {
 				msg := sett.LocalizeMessage(&i18n.Message{
 					ID:    "commands.link.onlyStarter",
@@ -1138,7 +1125,7 @@ func (bot *Bot) slashCommandHandler(s *discordgo.Session, i *discordgo.Interacti
 			return command.PrivateResponse("表示を更新できませんでした。少し待ってからもう一度お試しください。")
 
 		// ========= 既存: /stop ボタン =========
-		case strings.HasPrefix(customID, stopButtonIDPrefix):
+		case strings.HasPrefix(customID, stopButtonIDPrefix+":"):
 			// CustomID: "stop-game:<starterUserID>:<connectCode>"
 			parts := strings.SplitN(customID, ":", 3)
 			if len(parts) != 3 || parts[1] == "" || parts[2] == "" {
@@ -1163,7 +1150,7 @@ func (bot *Bot) slashCommandHandler(s *discordgo.Session, i *discordgo.Interacti
 			}
 			dgs := bot.RedisInterface.GetReadOnlyDiscordGameState(gsr)
 			if dgs != nil {
-				if !isCurrentStartControlGame(dgs, connectCode) {
+				if !currentStopSource(i.Interaction, dgs, starterID, connectCode) {
 					return command.PrivateResponse(staleStartControlMessage)
 				}
 				if !dgs.GameStateMsg.Exists() {
@@ -1177,9 +1164,13 @@ func (bot *Bot) slashCommandHandler(s *discordgo.Session, i *discordgo.Interacti
 					if err != nil {
 						return command.PrivateErrorResponse(command.End.Name, err, sett)
 					}
-					bot.forceEndGame(gsr)
+					gsr.ConnectCode = dgs.ConnectCode
+					if !bot.forceEndGame(gsr) {
+						return command.PrivateResponse("停止処理を確認できませんでした。もう一度お試しください。")
+					}
 				}
-				return command.PrivateResponse(ThumbsUp)
+				// Only an accepted stop can request removal of the clicked panel.
+				return &discordgo.InteractionResponse{Type: discordgo.InteractionResponseDeferredMessageUpdate}
 			}
 			return command.PrivateResponse(staleStartControlMessage)
 

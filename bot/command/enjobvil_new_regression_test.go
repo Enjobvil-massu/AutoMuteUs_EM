@@ -38,8 +38,8 @@ func TestNewResponseShowsCompactLaunchAndCodeBlocks(t *testing.T) {
 	if strings.Contains(content, "ダウンロード") || strings.Contains(content, "releases/latest") {
 		t.Fatalf("download link must not be included in the compact response: %q", content)
 	}
-	if resp.Data.Flags&discordgo.MessageFlagsEphemeral == 0 {
-		t.Fatal("successful /start response must remain ephemeral")
+	if resp.Data.Flags&discordgo.MessageFlagsEphemeral != 0 {
+		t.Fatal("successful /start response must be public")
 	}
 	if len(content) > 1000 {
 		t.Fatalf("compact /start response is unexpectedly long: %d characters", len(content))

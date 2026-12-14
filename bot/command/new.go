@@ -18,11 +18,12 @@ const (
 )
 
 type NewInfo struct {
-	Hyperlink    string
-	MinimalURL   string
-	ApiHyperlink string
-	ConnectCode  string
-	ActiveGames  int64
+	Hyperlink      string
+	MinimalURL     string
+	ApiHyperlink   string
+	EMApiHyperlink string
+	ConnectCode    string
+	ActiveGames    int64
 }
 
 // /new → /start にリネーム済み
@@ -34,11 +35,12 @@ var New = discordgo.ApplicationCommand{
 func NewResponse(status NewStatus, info NewInfo, sett *settings.GuildSettings) *discordgo.InteractionResponse {
 	var content string
 
-	// /start の接続情報は実行者だけに表示します。
+	// /start  は成功時に起動リンクと接続情報をチャンネルに公開します。
 	flags := discordgo.MessageFlagsEphemeral
 
 	switch status {
 	case NewSuccess:
+		flags = 0
 		host := strings.TrimSpace(info.MinimalURL)
 		host = strings.TrimSuffix(host, ":443")
 
@@ -47,6 +49,17 @@ func NewResponse(status NewStatus, info NewInfo, sett *settings.GuildSettings) *
 			launchText = fmt.Sprintf(
 				"[AmongUsCaptureを起動・接続する](%s)\n※起動しない場合は、下の情報を手動入力してください。",
 				strings.TrimSpace(info.ApiHyperlink),
+			)
+		}
+
+		dualLaunch := strings.HasPrefix(info.ApiHyperlink, "https://") && info.EMApiHyperlink == info.ApiHyperlink+"&client=em"
+		if dualLaunch {
+			launchText = fmt.Sprintf(
+				"ホストまたは代表者1人が、どちらか一方の説明をクリックしてください。\n"+
+					"🟢 [本家版　バニラ・公式色のホストMOD向け](%s)\n"+
+					"🔵 [EM版　SNR・NoS対応を開発中（現在は起動確認のみ）](%s)\n"+
+					"起動しない場合は、使用するCaptureに下のホストとコードを入力してください。",
+				info.ApiHyperlink, info.EMApiHyperlink,
 			)
 		}
 
@@ -61,6 +74,10 @@ func NewResponse(status NewStatus, info NewInfo, sett *settings.GuildSettings) *
 			host,
 			strings.TrimSpace(info.ConnectCode),
 		)
+
+		if dualLaunch {
+			content += "\n🟡 Captureの接続を待っています。"
+		}
 
 	case NewNoVoiceChannel:
 		content = sett.LocalizeMessage(&i18n.Message{
@@ -78,7 +95,7 @@ func NewResponse(status NewStatus, info NewInfo, sett *settings.GuildSettings) *
 			"Games": fmt.Sprintf("%d/%d", info.ActiveGames, DefaultMaxActiveGames),
 		})
 
-		// ロックアウト警告だけは公開メッセージにします。
+		// ロックアウト警告も従来どおり公開メッセージにします。
 		flags = discordgo.MessageFlags(0)
 	}
 

@@ -19,8 +19,8 @@ func TestStartSuccessResponseAndBottomMessageAreJapanese(t *testing.T) {
 	if resp == nil || resp.Data == nil {
 		t.Fatal("NewResponse returned nil")
 	}
-	if resp.Data.Flags != discordgo.MessageFlagsEphemeral {
-		t.Fatalf("/start response flags = %v, want ephemeral", resp.Data.Flags)
+	if resp.Data.Flags != 0 {
+		t.Fatalf("/start response flags = %v, want public", resp.Data.Flags)
 	}
 
 	required := []string{
@@ -88,6 +88,9 @@ func TestStartFallbackAndErrorsAreJapanese(t *testing.T) {
 			resp := NewResponse(tt.status, tt.info, sett)
 			if resp == nil || resp.Data == nil || !strings.Contains(resp.Data.Content, tt.want) {
 				t.Fatalf("response was not Japanese: %#v", resp)
+			}
+			if private := resp.Data.Flags&discordgo.MessageFlagsEphemeral != 0; private != (tt.status == NewNoVoiceChannel) {
+				t.Fatal("unexpected /start visibility")
 			}
 		})
 	}

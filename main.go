@@ -275,7 +275,7 @@ func discordMainWrapper() error {
 	health.AddCheck("postgres", psql.Pool.Ping)
 
 	go bots[0].StartMetricsServer(os.Getenv("SCW_NODE_ID"))
-	go bots[0].StartAPIServer("5000")
+	go bots[0].StartAPIServer("5000", bots[1:]...)
 
 	if strings.TrimSpace(os.Getenv("API_SERVER_URL")) == "" {
 		log.Println("[WARN] API_SERVER_URL is empty. /start will keep the host/code copy display, but the Capture launch link will be hidden.")

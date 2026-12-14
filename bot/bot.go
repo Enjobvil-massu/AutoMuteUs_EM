@@ -383,17 +383,17 @@ func (bot *Bot) leaveGuild(_ *discordgo.Session, m *discordgo.GuildDelete) {
 	}
 }
 
-func (bot *Bot) forceEndGame(gsr GameStateRequest) {
+func (bot *Bot) forceEndGame(gsr GameStateRequest) bool {
 	// Lock because we don't want anyone else modifying while we delete.
 	// Do not spin forever if Redis is unhealthy; fail safely and log the problem.
 	lock, dgs := bot.RedisInterface.GetDiscordGameStateAndLockRetries(gsr, 10)
 	if lock == nil {
-		log.Printf("Unable to force-end game for guild %s / code %s because the Redis lock could not be obtained", gsr.GuildID, gsr.ConnectCode)
-		return
+		log.Printf("Unable to force-end game for guild %s because the Redis lock could not be obtained", gsr.GuildID)
+		return false
 	}
-	if dgs == nil {
+	if dgs == nil || (gsr.ConnectCode != "" && !isCurrentStartControlGame(dgs, gsr.ConnectCode)) {
 		bot.RedisInterface.SetDiscordGameState(nil, lock)
-		return
+		return false
 	}
 
 	deleted := dgs.DeleteGameStateMsg(bot.PrimarySession, true)
@@ -407,6 +407,7 @@ func (bot *Bot) forceEndGame(gsr GameStateRequest) {
 
 	// Note, this shouldn't be necessary with the TTL of the keys, but it can't hurt to clean up...
 	bot.RedisInterface.DeleteDiscordGameState(dgs)
+	return true
 }
 
 func MessageDeleteWorker(s *discordgo.Session, msgChannelID, msgID string, waitDur time.Duration) {
