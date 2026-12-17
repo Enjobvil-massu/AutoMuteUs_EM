@@ -1018,10 +1018,15 @@ func (bot *Bot) slashCommandHandler(s *discordgo.Session, i *discordgo.Interacti
 
 			targetUserID := values[0]
 
-			// 色ボタンを表示
-			components := linkColorButtons(starterID, targetUserID, connectCode)
+			if currentGame.GameStateMsg.LeaderID != starterID || !currentGame.nameLinkReady() {
+				return command.PrivateResponse("Capture接続後、ロビーでリンクしてください。")
+			}
+			if !isUserInTrackedVoiceChannel(g, starterID, currentGame.VoiceChannel) || !isUserInTrackedVoiceChannel(g, targetUserID, currentGame.VoiceChannel) {
+				return command.PrivateResponse("対象のボイスチャンネルに参加している人を選択してください。")
+			}
+			components := currentGame.hostNameLinkComponents(starterID, targetUserID)
 
-			content := fmt.Sprintf("%s に割り当てる色を選択してください。", discord.MentionByUserID(targetUserID))
+			content := fmt.Sprintf("%s にリンクするAmong Usの名前を選択してください。", discord.MentionByUserID(targetUserID))
 
 			return &discordgo.InteractionResponse{
 				Type: discordgo.InteractionResponseUpdateMessage,
@@ -1174,7 +1179,10 @@ func (bot *Bot) slashCommandHandler(s *discordgo.Session, i *discordgo.Interacti
 			}
 			return command.PrivateResponse(staleStartControlMessage)
 
-		// ========= 色ボタン（元からある自分用 select-color） =========
+		case isNameLinkControl(customID):
+			return bot.handleNameLinkControl(i, g, sett)
+
+		// ========= 色ボタン（旧画面との互換用 select-color） =========
 		case strings.HasPrefix(customID, colorSelectID):
 			// CustomID: "select-color:Red" 形式
 			value := ""

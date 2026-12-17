@@ -79,8 +79,11 @@ func sendEmbedWithComponents(s *discordgo.Session, channelID string, message *di
 	return msg
 }
 
-func editMessageEmbed(s *discordgo.Session, channelID string, messageID string, message *discordgo.MessageEmbed) *discordgo.Message {
+func editMessageEmbed(s *discordgo.Session, channelID string, messageID string, message *discordgo.MessageEmbed, components ...[]discordgo.MessageComponent) *discordgo.Message {
 	me := discordgo.NewMessageEdit(channelID, messageID).SetEmbed(message)
+	if len(components) > 0 {
+		me.Components = components[0]
+	}
 	msg, err := s.ChannelMessageEditComplex(me)
 	if err != nil {
 		log.Println("Error when attempting to edit complex message", err)

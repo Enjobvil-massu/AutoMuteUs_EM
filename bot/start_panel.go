@@ -18,9 +18,14 @@ func isStartInteraction(i *discordgo.Interaction) bool {
 	case discordgo.ApplicationCommandInteractionData:
 		return i.Type == discordgo.InteractionApplicationCommand && data.Name == command.New.Name
 	case discordgo.MessageComponentInteractionData:
+		if i.Type != discordgo.InteractionMessageComponent {
+			return false
+		}
+		if isNameLinkControl(data.CustomID) {
+			return true
+		}
 		prefix, _, ok := strings.Cut(data.CustomID, ":")
-		return ok && i.Type == discordgo.InteractionMessageComponent &&
-			(prefix == stopButtonIDPrefix || prefix == refreshButtonIDPrefix || prefix == linkButtonIDPrefix)
+		return ok && (prefix == stopButtonIDPrefix || prefix == refreshButtonIDPrefix || prefix == linkButtonIDPrefix || prefix == linkUserSelectPrefix)
 	}
 	return false
 }
