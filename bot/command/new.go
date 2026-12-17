@@ -51,7 +51,7 @@ func NewResponse(status NewStatus, info NewInfo, sett *settings.GuildSettings) *
 			launchText = fmt.Sprintf("[公式オートミュートキャプチャーを起動・接続する](%s)", api)
 			dualLaunch = strings.HasPrefix(api, "https://") && info.EMApiHyperlink == api+"&client=em"
 			if dualLaunch {
-				launchText += fmt.Sprintf("\n[お～とみゅ～ときゃぷちゃ～(AutoMuteCapture_EM)を起動・接続する](%s)", info.EMApiHyperlink)
+				launchText += fmt.Sprintf("\n\n[お～とみゅ～ときゃぷちゃ～(AutoMuteCapture_EM)を起動・接続する](%s)\n", info.EMApiHyperlink)
 				launchText += "\n※ホストまたは代表者1人がどちらか一方を選んでください。"
 				launchText += "\n※EM版は現在、起動確認のみです。音声制御には公式版をお使いください。"
 			}
@@ -71,7 +71,7 @@ func NewResponse(status NewStatus, info NewInfo, sett *settings.GuildSettings) *
 		)
 
 		if dualLaunch {
-			content += "\n🟡 Captureの接続を待っています。"
+			content += "\nℹ️ Captureの接続状況は参加者一覧で確認してください。"
 		}
 
 	case NewNoVoiceChannel:

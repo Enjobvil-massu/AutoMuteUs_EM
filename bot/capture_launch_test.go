@@ -95,7 +95,7 @@ func inlineLaunchURLs(t *testing.T, content string) []string {
 		links[1][1] != "お～とみゅ～ときゃぷちゃ～(AutoMuteCapture_EM)を起動・接続する" {
 		t.Fatal("expected exactly two clickable launch descriptions")
 	}
-	if !strings.Contains(content, "🔗 **自動起動**\n"+links[0][0]+"\n"+links[1][0]+"\n") {
+	if !strings.Contains(content, "🔗 **自動起動**\n"+links[0][0]+"\n\n"+links[1][0]+"\n\n") {
 		t.Fatal("both links must appear directly below the heading in order")
 	}
 	return []string{links[0][2], links[1][2]}
@@ -138,7 +138,7 @@ func TestCaptureLaunchDualStartAndSessionLifecycle(t *testing.T) {
 	if resp.Data.Flags != 0 || len(resp.Data.Components) != 1 || len(resp.Data.Embeds) != 0 {
 		t.Fatal("dual launch must be public with only the control row and copyable text")
 	}
-	for _, fragment := range []string{"公式版", "EM版", "起動確認のみ", "Captureの接続を待っています", "```text\n" + launchTestHost + "\n```", "```text\n" + launchTestCode + "\n```"} {
+	for _, fragment := range []string{"公式版", "EM版", "起動確認のみ", "Captureの接続状況は参加者一覧で確認してください", "```text\n" + launchTestHost + "\n```", "```text\n" + launchTestCode + "\n```"} {
 		if !strings.Contains(resp.Data.Content, fragment) {
 			t.Error("missing instructions or copyable host/code")
 		}
