@@ -426,7 +426,7 @@ func (bot *Bot) RefreshGameStateMessage(gsr GameStateRequest, sett *settings.Gui
 		return false
 	}
 
-	// don't try to edit this message, because we're about to delete it
+	// Cancel queued edits before replacing the current panel.
 	RemovePendingDGSEdit(dgs.GameStateMsg.MessageID)
 
 	// note, this checks the variables being set, not whether or not the actual Discord message still exists
@@ -437,18 +437,27 @@ func (bot *Bot) RefreshGameStateMessage(gsr GameStateRequest, sett *settings.Gui
 		return false // no-op; no active game to refresh
 	}
 
-	deleted := dgs.DeleteGameStateMsg(bot.PrimarySession, false) // delete the old message
-	created := dgs.CreateMessage(bot.PrimarySession, bot.gameStateResponse(dgs, sett), dgs.GameStateMsg.MessageChannelID, dgs.GameStateMsg.LeaderID)
+	// Create first: a rejected Discord payload must not delete the last panel
+	// or report success just because its old ID is still stored in Redis.
+	old := dgs.GameStateMsg
+	created := dgs.CreateMessage(bot.PrimarySession, bot.gameStateResponse(dgs, sett), old.MessageChannelID, old.LeaderID)
+	if !created {
+		bot.RedisInterface.SetDiscordGameState(nil, lock)
+		return false
+	}
 
-	if deleted && created {
+	deleted := false
+	if old.MessageID != dgs.GameStateMsg.MessageID {
+		deleted = bot.PrimarySession.ChannelMessageDelete(old.MessageChannelID, old.MessageID) == nil
+	}
+	if deleted {
 		go server.RecordDiscordRequests(bot.RedisInterface.client, server.MessageCreateDelete, 2)
-	} else if deleted || created {
+	} else {
 		go server.RecordDiscordRequests(bot.RedisInterface.client, server.MessageCreateDelete, 1)
 	}
 
 	bot.RedisInterface.SetDiscordGameState(dgs, lock)
-	// if for whatever reason the message failed to create, this would catch it
-	return dgs.GameStateMsg.Exists()
+	return true
 }
 
 func (bot *Bot) getInfo() command.BotInfo {

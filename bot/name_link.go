@@ -95,9 +95,14 @@ func nameLinkRows(selectID, unlinkID string, options []discordgo.SelectMenuOptio
 	if disabled {
 		options = []discordgo.SelectMenuOption{{Label: placeholder, Value: "unavailable"}}
 	}
+	// discordgo v0.27.1 serializes even a zero-value ComponentEmoji.
+	// Discord rejects emoji.name="" with COMPONENT_INVALID_EMOJI (50035).
+	for i := range options {
+		options[i].Emoji = discordgo.ComponentEmoji{Name: "👤"}
+	}
 	min := 1
 	menu := discordgo.SelectMenu{CustomID: selectID, Placeholder: placeholder, Options: options, MinValues: &min, MaxValues: 1, Disabled: disabled}
-	unlink := discordgo.Button{CustomID: unlinkID, Label: "リンク解除", Style: discordgo.SecondaryButton, Disabled: !ready}
+	unlink := discordgo.Button{CustomID: unlinkID, Label: "リンク解除", Style: discordgo.SecondaryButton, Disabled: !ready, Emoji: discordgo.ComponentEmoji{Name: X}}
 	return []discordgo.MessageComponent{
 		discordgo.ActionsRow{Components: []discordgo.MessageComponent{menu}},
 		discordgo.ActionsRow{Components: []discordgo.MessageComponent{unlink}},

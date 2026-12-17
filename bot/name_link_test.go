@@ -1,6 +1,7 @@
 package bot
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/automuteus/automuteus/v8/pkg/amongus"
@@ -86,5 +87,56 @@ func TestNameLinkHiddenDuringGameAndDisconnect(t *testing.T) {
 	dgs.CaptureConnected = false
 	if len(dgs.selfNameLinkComponents()) != 0 {
 		t.Fatal("controls shown without Capture")
+	}
+}
+
+func TestNameLinkSerializedComponentEmoji(t *testing.T) {
+	dgs := nameLinkTestGame()
+	cases := []struct {
+		name string
+		rows []discordgo.MessageComponent
+	}{
+		{"self", dgs.selfNameLinkComponents()},
+		{"host", dgs.hostNameLinkComponents("host", "target")},
+		{"empty", nameLinkRows(selfNameSelectID, selfNameUnlinkID, nil, true)},
+		{"disabled", nameLinkRows(selfNameSelectID, selfNameUnlinkID, nil, false)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := json.Marshal(tc.rows)
+			if err != nil {
+				t.Fatal(err)
+			}
+			type wireEmoji struct {
+				Name string `json:"name"`
+			}
+			type wireComponent struct {
+				Emoji   wireEmoji `json:"emoji"`
+				Options []struct {
+					Emoji wireEmoji `json:"emoji"`
+				} `json:"options"`
+			}
+			var rows []struct {
+				Components []wireComponent `json:"components"`
+			}
+			if err := json.Unmarshal(raw, &rows); err != nil {
+				t.Fatal(err)
+			}
+			if len(rows) != 2 || len(rows[0].Components) != 1 || len(rows[1].Components) != 1 {
+				t.Fatalf("invalid wire layout: %s", raw)
+			}
+			options := rows[0].Components[0].Options
+			if len(options) == 0 {
+				t.Fatal("no select options")
+			}
+			for _, opt := range options {
+				if opt.Emoji.Name != "👤" {
+					t.Fatalf("invalid option emoji: %s", raw)
+				}
+			}
+			if rows[1].Components[0].Emoji.Name != X {
+				t.Fatalf("invalid unlink emoji: %s", raw)
+			}
+		})
 	}
 }
