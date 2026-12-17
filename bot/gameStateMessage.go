@@ -60,6 +60,7 @@ func (dgs *GameState) DeleteGameStateMsg(s *discordgo.Session, reset bool) bool 
 
 var DeferredEdits = make(map[string]*discordgo.MessageEmbed)
 var DeferredEditsLock = sync.Mutex{}
+var deferredNameLinkComponents = make(map[string][]discordgo.MessageComponent)
 
 // ==== 色情報マスタ ====
 //
@@ -135,6 +136,7 @@ func (dgs GameState) dispatchEdit(s *discordgo.Session, me *discordgo.MessageEmb
 	}
 	// whether or not it's found, replace the contents with the new message
 	DeferredEdits[dgs.GameStateMsg.MessageID] = me
+	deferredNameLinkComponents[dgs.GameStateMsg.MessageID] = dgs.selfNameLinkComponents()
 	DeferredEditsLock.Unlock()
 	return newEdit
 }
@@ -159,6 +161,7 @@ func ValidFields(me *discordgo.MessageEmbed) bool {
 func RemovePendingDGSEdit(messageID string) {
 	DeferredEditsLock.Lock()
 	delete(DeferredEdits, messageID)
+	delete(deferredNameLinkComponents, messageID)
 	DeferredEditsLock.Unlock()
 }
 
@@ -167,15 +170,21 @@ func deferredEditWorker(s *discordgo.Session, channelID, messageID string) {
 
 	DeferredEditsLock.Lock()
 	me := DeferredEdits[messageID]
+	components, hasComponents := deferredNameLinkComponents[messageID]
 	delete(DeferredEdits, messageID)
+	delete(deferredNameLinkComponents, messageID)
 	DeferredEditsLock.Unlock()
 
 	if me != nil {
-		editMessageEmbed(s, channelID, messageID, me)
+		if hasComponents {
+			editMessageEmbed(s, channelID, messageID, me, components)
+		} else {
+			editMessageEmbed(s, channelID, messageID, me)
+		}
 	}
 }
 
-// ===== ここからボタン式 色選択付きの CreateMessage =====
+// ===== プレイヤー名選択付きの CreateMessage =====
 
 func (dgs *GameState) CreateMessage(s *discordgo.Session, me *discordgo.MessageEmbed, channelID string, authorID string) bool {
 
@@ -201,48 +210,7 @@ func (dgs *GameState) CreateMessage(s *discordgo.Session, me *discordgo.MessageE
 		return false
 	}
 
-	// ======================================================
-	// ★接続済みなら従来通りボタン生成
-	// ======================================================
-
-	// 元々のセレクトメニュー用オプションを流用
-	opts := EmojisToSelectMenuOptions(GlobalAlivenessEmojis[true], X)
-
-	const maxPerRow = 5
-	var components []discordgo.MessageComponent
-	curRow := discordgo.ActionsRow{}
-
-	for idx, opt := range opts {
-		customID := fmt.Sprintf("%s:%s", colorSelectID, opt.Value)
-
-		label, useCrewEmoji := buildColorButtonMeta(opt)
-
-		btn := discordgo.Button{
-			CustomID: customID,
-			Label:    label,
-			Style:    discordgo.SecondaryButton,
-		}
-
-		// 通常色はクルー絵文字、リンク解除は❌を表示する
-		if useCrewEmoji {
-			btn.Emoji = opt.Emoji
-		} else {
-			btn.Emoji = discordgo.ComponentEmoji{Name: X}
-		}
-
-		curRow.Components = append(curRow.Components, btn)
-
-		// 5 個ごとに改行
-		if (idx+1)%maxPerRow == 0 {
-			components = append(components, curRow)
-			curRow = discordgo.ActionsRow{}
-		}
-	}
-
-	// 余りがあれば最後の行として追加
-	if len(curRow.Components) > 0 {
-		components = append(components, curRow)
-	}
+	components := dgs.selfNameLinkComponents()
 
 	msg := sendEmbedWithComponents(s, channelID, me, components)
 	if msg != nil {
